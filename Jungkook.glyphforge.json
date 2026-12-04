@@ -1,0 +1,47 @@
+{
+  "schema": "glyph-forge-project",
+  "schema_version": 1,
+  "name": "Jungkook",
+  "source": {
+    "kind": "image",
+    "path": "assets/629026273004422787.jpg"
+  },
+  "variants": [
+    {
+      "id": "default",
+      "name": "Default",
+      "request": {
+        "width": 480,
+        "height": 180,
+        "mode": "half-block",
+        "output_format": "png",
+        "charset": "detailed",
+        "invert": false,
+        "dither": false,
+        "threshold": 128,
+        "edge_algorithm": "sobel",
+        "edge_threshold": 48,
+        "cell_aspect": 0.5,
+        "resample": "bilinear",
+        "brightness": 1.12,
+        "contrast": 1.08,
+        "style": null,
+        "optimize": false,
+        "max_width": null,
+        "max_height": null,
+        "output_width": 735,
+        "output_height": 551,
+        "fit": "stretch",
+        "alignment": "center",
+        "foreground": "#e8fff7",
+        "background": "#07110f",
+        "font": null,
+        "contract_version": 1
+      }
+    }
+  ],
+  "active_variant": "default",
+  "created_at": "2026-12-04T08:59:25.730Z",
+  "updated_at": "2026-12-04T09:00:11.587Z",
+  "metadata": {}
+}
