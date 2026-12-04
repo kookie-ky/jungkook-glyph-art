@@ -23,7 +23,7 @@ portrait = Image.open(portrait_path).convert("L")
 
 W, H = 720, 900
 FPS = 24
-SECONDS = 10.9
+SECONDS = 8
 TOTAL = int(FPS * SECONDS)
 
 VIDEO_PATH = OUT / "jungkook_jellyfish.mp4"
@@ -57,12 +57,8 @@ if font is None:
 
 small_font = ImageFont.truetype(str(font_paths[0]), 9) if font_paths[0].exists() else ImageFont.load_default()
 
-
-# ---------------- PORTRAIT GLYPHS ----------------
-
 portrait = portrait.resize((38, 30), Image.Resampling.LANCZOS)
 portrait_pixels = portrait.load()
-
 portrait_glyphs = []
 
 for row in range(30):
@@ -81,12 +77,8 @@ for row in range(30):
         x = u * 1.12
         y = -v * 0.68
         z = 0.48 * math.sqrt(max(0, 1 - u * u)) * math.sqrt(max(0, 1 - v * v))
-
         letter = "J" if brightness < 135 else "K"
-
-        portrait_glyphs.append(
-            (x, y, z, brightness, letter)
-        )
+        portrait_glyphs.append((x, y, z, brightness, letter))
 
 background = Image.new("RGB", (W, H), BG)
 bd = ImageDraw.Draw(background)
@@ -111,7 +103,6 @@ def project(x, y, z, cx, cy, scale, rotation, tilt):
     perspective = 3.8 / max(1.2, 3.8 - rz)
     sx = cx + rx * scale * perspective
     sy = cy - ry * scale * perspective
-
     return sx, sy, rz
 
 def composite_glow(canvas, layer, blur=9, strength=1.0):
@@ -121,15 +112,12 @@ def composite_glow(canvas, layer, blur=9, strength=1.0):
         glow = glow.point(lambda p: int(min(255, p * strength)))
 
     canvas = Image.alpha_composite(canvas, glow)
-
     return Image.alpha_composite(canvas, layer)
 
-
-
 def draw_jellyfish(canvas, t, cx, cy, size, seed, portrait_mode=False):
-    pulse = 1 + 0.055 * math.sin(t * 2.2 + seed)
-    drift_x = 9 * math.sin(t * 0.65 + seed)
-    drift_y = 13 * math.sin(t * 0.9 + seed * 0.4)
+    pulse = 1 + 0.075 * math.sin(t * 3.2 + seed)
+    drift_x = 12 * math.sin(t * 1.0 + seed)
+    drift_y = 16 * math.sin(t * 1.3 + seed * 0.4)
     cx += drift_x
     cy += drift_y
     rotation = 0.24 * math.sin(t * 0.75 + seed)
@@ -146,6 +134,7 @@ def draw_jellyfish(canvas, t, cx, cy, size, seed, portrait_mode=False):
 
     for theta in [0.22, 0.43, 0.65, 0.88, 1.10, 1.32, 1.48]:
         pts = []
+
         for j in range(101):
             phi = math.tau * j / 100
             x = math.sin(theta) * math.cos(phi)
@@ -153,11 +142,13 @@ def draw_jellyfish(canvas, t, cx, cy, size, seed, portrait_mode=False):
             z = math.sin(theta) * math.sin(phi)
             sx, sy, depth = project(x, y, z, cx, cy, scale, rotation, tilt)
             pts.append((sx, sy))
+
         ld.line(pts, fill=(*CYAN, 95), width=1)
 
     for k in range(16):
         phi = math.tau * k / 16
         pts = []
+
         for j in range(45):
             theta = 0.04 + (j / 44) * 1.50
             x = math.sin(theta) * math.cos(phi)
@@ -165,23 +156,26 @@ def draw_jellyfish(canvas, t, cx, cy, size, seed, portrait_mode=False):
             z = math.sin(theta) * math.sin(phi)
             sx, sy, depth = project(x, y, z, cx, cy, scale, rotation, tilt)
             pts.append((sx, sy))
+
         ld.line(pts, fill=(*ICE, 80), width=1)
 
     rim = []
+
     for j in range(121):
         phi = math.tau * j / 120
         sx, sy, _ = project(math.cos(phi), 0, math.sin(phi), cx, cy, scale, rotation, tilt)
         rim.append((sx, sy))
+
     ld.line(rim, fill=(*ICE, 190), width=2)
 
     if portrait_mode:
         sorted_glyphs = []
+
         for x, y, z, brightness, letter in portrait_glyphs:
             sx, sy, depth = project(x, y, z, cx, cy, scale, rotation, tilt)
             sorted_glyphs.append((depth, sx, sy, brightness, letter))
 
         sorted_glyphs.sort(key=lambda item: item[0])
-
         glyph_size = max(5, int(9 * size / 95))
 
         if font_paths[0].exists():
@@ -227,7 +221,6 @@ def draw_jellyfish(canvas, t, cx, cy, size, seed, portrait_mode=False):
     canvas = composite_glow(canvas, glow_layer, 15)
     canvas = composite_glow(canvas, line_layer, 8)
     canvas = composite_glow(canvas, glyph_layer, 11)
-
     return canvas
 
 print("Rendering the underwater world...")
@@ -254,11 +247,7 @@ try:
 
         for i in range(5):
             x = 80 + i * 145 + 25 * math.sin(t * 0.3 + i)
-            rd.line(
-                (x, 0, x + 90, H),
-                fill=(75, 160, 255, 17),
-                width=30
-            )
+            rd.line((x, 0, x + 90, H), fill=(75, 160, 255, 17), width=30)
 
         rays = rays.filter(ImageFilter.GaussianBlur(24))
         canvas = Image.alpha_composite(canvas, rays)
@@ -269,30 +258,18 @@ try:
         for x, y, size, phase, speed in particles:
             yy = (y - t * speed) % H
             xx = x + 8 * math.sin(t * 0.5 + phase)
-            alpha = int(
-                45 + 75 * (
-                    0.5 + 0.5 * math.sin(t * 1.2 + phase)
-                )
-            )
-            pd.ellipse(
-                (xx, yy, xx + size * 2, yy + size * 2),
-                fill=(*ICE, alpha)
-            )
+            alpha = int(45 + 75 * (0.5 + 0.5 * math.sin(t * 1.2 + phase)))
+            pd.ellipse((xx, yy, xx + size * 2, yy + size * 2), fill=(*ICE, alpha))
 
         canvas = composite_glow(canvas, particle_layer, 5)
 
-        emergence = min(1, max(0, (t - 0.2) / 1.8))
+        emergence = min(1, max(0, (t - 0.05) / 0.9))
 
         if emergence > 0:
-            canvas = draw_jellyfish(
-                canvas, t, W // 2, 330, 190, 5,
-                portrait_mode=True
-            )
+            canvas = draw_jellyfish(canvas, t, W // 2, 330, 190, 5, portrait_mode=True)
 
-        swarm_start = 4.2
-        swarm_amount = min(
-            1, max(0, (t - swarm_start) / 2.2)
-        )
+        swarm_start = 2.8
+        swarm_amount = min(1, max(0, (t - swarm_start) / 1.3))
 
         swarm = [
             (115, 235, 95, 12),
@@ -304,22 +281,12 @@ try:
 
         for sx, sy, size, seed in swarm:
             if swarm_amount > 0:
-                canvas = draw_jellyfish(
-                    canvas,
-                    t,
-                    sx,
-                    sy,
-                    size * swarm_amount,
-                    seed,
-                    portrait_mode=True
-                )
+                canvas = draw_jellyfish(canvas, t, sx, sy, size * swarm_amount, seed, portrait_mode=True)
 
-        transform = min(1, max(0, (t - 8.5) / 2.0))
+        transform = min(1, max(0, (t - 6.2) / 1.5))
 
         if transform > 0:
-            orb_layer = Image.new(
-                "RGBA", (W, H), (0, 0, 0, 0)
-            )
+            orb_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             od = ImageDraw.Draw(orb_layer)
             orb_cx = W // 2 + 210 * transform
             orb_cy = 390 - 45 * math.sin(t)
@@ -335,11 +302,7 @@ try:
                     y = orb_cy + orb_r * math.sin(lat_r)
                     pts.append((x, y))
 
-                od.line(
-                    pts,
-                    fill=(*CYAN, int(150 * transform)),
-                    width=1
-                )
+                od.line(pts, fill=(*CYAN, int(150 * transform)), width=1)
 
             for meridian in range(12):
                 a = meridian * math.pi / 12
@@ -351,11 +314,7 @@ try:
                     y = orb_cy + orb_r * math.sin(v)
                     pts.append((x, y))
 
-                od.line(
-                    pts,
-                    fill=(*ICE, int(130 * transform)),
-                    width=1
-                )
+                od.line(pts, fill=(*ICE, int(130 * transform)), width=1)
 
             canvas = composite_glow(canvas, orb_layer, 10)
 
@@ -371,7 +330,6 @@ try:
 
 finally:
     writer.close()
-
 
 if poster is None:
     poster = Image.open(VIDEO_PATH)
