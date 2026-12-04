@@ -21,7 +21,7 @@ if not portrait_path.exists():
 
 portrait = Image.open(portrait_path).convert("L")
 
-W, H = 720, 900
+W, H = 1920, 1080
 FPS = 24
 SECONDS = 8
 TOTAL = int(FPS * SECONDS)
@@ -86,7 +86,7 @@ bd = ImageDraw.Draw(background)
 for radius in range(520, 10, -8):
     amount = 1 - radius / 530
     color = (int(3 + amount * 4), int(11 + amount * 24), int(27 + amount * 53))
-    bd.ellipse((W//2-radius, 390-radius, W//2+radius, 390+radius), fill=color)
+    bd.ellipse((W//2-radius, H//2-radius, W//2+radius, H//2+radius), fill=color)
 
 particles = [
     (random.uniform(0, W), random.uniform(0, H), random.uniform(0.6, 2.0), random.uniform(0, math.tau), random.uniform(5, 22))
@@ -266,18 +266,18 @@ try:
         emergence = min(1, max(0, (t - 0.05) / 0.9))
 
         if emergence > 0:
-            canvas = draw_jellyfish(canvas, t, W // 2, 330, 190, 5, portrait_mode=True)
+            canvas = draw_jellyfish(canvas, t, W // 2, H // 2, 230, 5, portrait_mode=True)
 
         swarm_start = 2.8
         swarm_amount = min(1, max(0, (t - swarm_start) / 1.3))
 
         swarm = [
-            (115, 235, 95, 12),
-            (600, 300, 90, 18),
-            (555, 560, 78, 27),
-            (155, 590, 76, 31),
-            (355, 135, 68, 42)
-        ]
+    (300, 250, 115, 12),
+    (1600, 280, 110, 18),
+    (1500, 780, 95, 27),
+    (350, 780, 100, 31),
+    (960, 180, 85, 42)
+]
 
         for sx, sy, size, seed in swarm:
             if swarm_amount > 0:
