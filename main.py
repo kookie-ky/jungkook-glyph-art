@@ -1,47 +1,43 @@
 
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageColor, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+import json
 import math
 import random
-import json
+import imageio.v2 as imageio
+import numpy as np
 
-PROJECT_DIR = Path(__file__).parent
-OUTPUT_DIR = PROJECT_DIR / "output"
-OUTPUT_DIR.mkdir(exist_ok=True)
-PROJECT_FILE = PROJECT_DIR / "Jungkook.glyphforge.json"
+ROOT = Path(__file__).parent
+OUT = ROOT / "output"
+OUT.mkdir(exist_ok=True)
 
-with open(PROJECT_FILE, "r", encoding="utf-8") as file:
-    project = json.load(file)
+with open(ROOT / "Jungkook.glyphforge.json", encoding="utf-8") as f:
+    project = json.load(f)
 
-SOURCE = PROJECT_DIR / project["source"]["path"]
+portrait_path = ROOT / project["source"]["path"]
 
-if not SOURCE.exists():
-    raise FileNotFoundError(f"Image not found: {SOURCE}")
+if not portrait_path.exists():
+    raise FileNotFoundError(f"Portrait not found: {portrait_path}")
 
-BACKGROUND = "#030817"
-FOREGROUND = "#BFEAFF"
-ACCENT = "#32BFFF"
-PURPLE = "#7770FF"
+portrait = Image.open(portrait_path).convert("L")
 
-bg = ImageColor.getrgb(BACKGROUND)
-fg = ImageColor.getrgb(FOREGROUND)
-blue = ImageColor.getrgb(ACCENT)
-purple = ImageColor.getrgb(PURPLE)
+W, H = 720, 900
+FPS = 24
+SECONDS = 10.9
+TOTAL = int(FPS * SECONDS)
 
-WIDTH = 900
-HEIGHT = 700
-COLUMNS = 90
-FRAMES = 72
-FRAME_DURATION = 65
-MODEL_DEPTH = 0.85
-CAMERA_DISTANCE = 4.2
-CHARACTERS = " .,:;irsXA253hMHGS#9B&@"
+VIDEO_PATH = OUT / "jungkook_jellyfish.mp4"
+POSTER_PATH = OUT / "jungkook_jellyfish_poster.png"
 
-random.seed(12)
+random.seed(19)
 
-print("\nLoading Jungkook's portrait...")
-
-original = Image.open(SOURCE).convert("L")
+BG = (3, 11, 27)
+DEEP_BLUE = (12, 38, 72)
+CYAN = (105, 220, 255)
+ICE = (220, 246, 255)
+LAVENDER = (195, 155, 255)
+PINK = (239, 160, 220)
+WHITE = (255, 250, 255)
 
 font_paths = [
     Path("C:/Windows/Fonts/consola.ttf"),
@@ -51,192 +47,340 @@ font_paths = [
 
 font = None
 
-for path in font_paths:
-    if path.exists():
-        font = ImageFont.truetype(str(path), 11)
+for p in font_paths:
+    if p.exists():
+        font = ImageFont.truetype(str(p), 13)
         break
 
 if font is None:
     font = ImageFont.load_default()
 
-char_width = max(1, int(font.getlength("M")))
-font_box = font.getbbox("M")
-char_height = max(1, font_box[3] - font_box[1])
+small_font = ImageFont.truetype(str(font_paths[0]), 9) if font_paths[0].exists() else ImageFont.load_default()
 
-rows = max(2, round(COLUMNS * char_width / char_height * original.height / original.width))
 
-image = original.resize((COLUMNS, rows), Image.Resampling.LANCZOS)
+# ---------------- PORTRAIT GLYPHS ----------------
 
-print("Glyph grid:", COLUMNS, "x", rows)
+portrait = portrait.resize((38, 30), Image.Resampling.LANCZOS)
+portrait_pixels = portrait.load()
 
-print("\nBuilding 3D glyph model...")
+portrait_glyphs = []
 
-pixels = image.load()
-points = []
+for row in range(30):
+    for col in range(38):
+        u = col / 37 * 2 - 1
+        v = row / 29 * 2 - 1
 
-MODEL_WIDTH = 2.2
-MODEL_HEIGHT = MODEL_WIDTH * rows * char_height / (COLUMNS * char_width)
+        if u * u + v * v > 0.94:
+            continue
 
-for row in range(rows):
-    for col in range(COLUMNS):
-        brightness = pixels[col, row]
+        brightness = portrait_pixels[col, row]
 
         if brightness < 18:
             continue
 
-        x = (col / (COLUMNS - 1) - 0.5) * MODEL_WIDTH
-        y = (0.5 - row / (rows - 1)) * MODEL_HEIGHT
-        z = (brightness / 255 - 0.5) * MODEL_DEPTH
-        index = int(brightness / 255 * (len(CHARACTERS) - 1))
-        character = CHARACTERS[index]
+        x = u * 1.12
+        y = -v * 0.68
+        z = 0.48 * math.sqrt(max(0, 1 - u * u)) * math.sqrt(max(0, 1 - v * v))
 
-        points.append((x, y, z, brightness, character))
+        letter = "J" if brightness < 135 else "K"
 
-print("Glyph points:", len(points))
+        portrait_glyphs.append(
+            (x, y, z, brightness, letter)
+        )
 
-print("\nPreparing background...")
+background = Image.new("RGB", (W, H), BG)
+bd = ImageDraw.Draw(background)
 
-background = Image.new("RGB", (WIDTH, HEIGHT), bg)
-background_draw = ImageDraw.Draw(background)
+for radius in range(520, 10, -8):
+    amount = 1 - radius / 530
+    color = (int(3 + amount * 4), int(11 + amount * 24), int(27 + amount * 53))
+    bd.ellipse((W//2-radius, 390-radius, W//2+radius, 390+radius), fill=color)
 
-for radius in range(420, 20, -12):
-    intensity = 1 - radius / 450
-    color = (int(4 + 8 * intensity), int(12 + 28 * intensity), int(32 + 65 * intensity))
-    background_draw.ellipse((WIDTH // 2 - radius, HEIGHT // 2 - radius, WIDTH // 2 + radius, HEIGHT // 2 + radius), fill=color)
+particles = [
+    (random.uniform(0, W), random.uniform(0, H), random.uniform(0.6, 2.0), random.uniform(0, math.tau), random.uniform(5, 22))
+    for _ in range(220)
+]
 
-stars = []
+def project(x, y, z, cx, cy, scale, rotation, tilt):
+    ca, sa = math.cos(rotation), math.sin(rotation)
+    rx = x * ca + z * sa
+    rz = -x * sa + z * ca
+    ct, st = math.cos(tilt), math.sin(tilt)
+    ry = y * ct - rz * st
+    rz = y * st + rz * ct
+    perspective = 3.8 / max(1.2, 3.8 - rz)
+    sx = cx + rx * scale * perspective
+    sy = cy - ry * scale * perspective
 
-for _ in range(150):
-    stars.append((random.randint(0, WIDTH), random.randint(0, HEIGHT), random.randint(1, 3), random.random() * math.pi * 2))
+    return sx, sy, rz
 
-CENTER_X = WIDTH // 2
-CENTER_Y = HEIGHT // 2
+def composite_glow(canvas, layer, blur=9, strength=1.0):
+    glow = layer.filter(ImageFilter.GaussianBlur(blur))
 
-def project_point(x, y, z, angle, tilt, scale):
-    cos_y = math.cos(angle)
-    sin_y = math.sin(angle)
-    rotated_x = x * cos_y + z * sin_y
-    rotated_z = -x * sin_y + z * cos_y
-    cos_x = math.cos(tilt)
-    sin_x = math.sin(tilt)
-    rotated_y = y * cos_x - rotated_z * sin_x
-    final_z = y * sin_x + rotated_z * cos_x
-    denominator = CAMERA_DISTANCE - final_z
+    if strength != 1:
+        glow = glow.point(lambda p: int(min(255, p * strength)))
 
-    if denominator <= 0:
-        return None
-
-    perspective = CAMERA_DISTANCE / denominator
-    screen_x = CENTER_X + rotated_x * scale * perspective
-    screen_y = CENTER_Y - rotated_y * scale * perspective
-
-    return screen_x, screen_y, final_z
-
-print("\nRendering cinematic 3D animation...")
-
-frames = []
-
-for frame_number in range(FRAMES):
-    angle = 2 * math.pi * frame_number / FRAMES
-    tilt = math.radians(12 + 5 * math.sin(angle * 2))
-    zoom = 330 * (1 + 0.055 * math.sin(angle * 3))
-    canvas = background.copy().convert("RGBA")
-
-    particle_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    particle_draw = ImageDraw.Draw(particle_layer)
-
-    for sx, sy, size, phase in stars:
-        twinkle = (math.sin(angle * 3 + phase) + 1) / 2
-        alpha = int(35 + twinkle * 170)
-        particle_draw.ellipse((sx, sy, sx + size, sy + size), fill=(*blue, alpha))
-
-    canvas = Image.alpha_composite(canvas, particle_layer)
-
-    ring_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    ring_draw = ImageDraw.Draw(ring_layer)
-
-    for ring_radius, ring_color in [(1.55, (*blue, 115)), (1.75, (*purple, 75))]:
-        ring_points = []
-
-        for i in range(181):
-            t = 2 * math.pi * i / 180
-            rx = ring_radius * math.cos(t)
-            rz = 0.45 * math.sin(t)
-            projected = project_point(rx, 0, rz, angle, tilt, zoom)
-
-            if projected:
-                ring_points.append((projected[0], projected[1]))
-
-        if len(ring_points) > 1:
-            ring_draw.line(ring_points, fill=ring_color, width=2)
-
-    ring_glow = ring_layer.filter(ImageFilter.GaussianBlur(7))
-    canvas = Image.alpha_composite(canvas, ring_glow)
-    canvas = Image.alpha_composite(canvas, ring_layer)
-
-    glyph_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    glyph_draw = ImageDraw.Draw(glyph_layer)
-    projected_points = []
-
-    for x, y, z, brightness, character in points:
-        projected = project_point(x, y, z, angle, tilt, zoom)
-
-        if projected is None:
-            continue
-
-        screen_x, screen_y, depth = projected
-
-        if -20 < screen_x < WIDTH + 20 and -20 < screen_y < HEIGHT + 20:
-            projected_points.append((depth, screen_x, screen_y, brightness, character))
-
-    projected_points.sort(key=lambda item: item[0])
-
-    for depth, sx, sy, brightness, character in projected_points:
-        intensity = 0.38 + 0.62 * brightness / 255
-        color = tuple(min(255, int(channel * intensity)) for channel in fg)
-        glyph_draw.text((int(sx), int(sy)), character, font=font, fill=(*color, 255), anchor="mm")
-
-    glow = glyph_layer.filter(ImageFilter.GaussianBlur(10))
     canvas = Image.alpha_composite(canvas, glow)
-    canvas = Image.alpha_composite(canvas, glyph_layer)
 
-    beam_x = int((frame_number / FRAMES) * WIDTH)
-    beam_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    beam_draw = ImageDraw.Draw(beam_layer)
-    beam_draw.line((beam_x, 80, beam_x, HEIGHT - 80), fill=(*blue, 210), width=3)
-    beam_glow = beam_layer.filter(ImageFilter.GaussianBlur(12))
-    canvas = Image.alpha_composite(canvas, beam_glow)
-    canvas = Image.alpha_composite(canvas, beam_layer)
+    return Image.alpha_composite(canvas, layer)
 
-    shock_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    shock_draw = ImageDraw.Draw(shock_layer)
-    progress = (frame_number % 24) / 24
-    shock_radius = 35 + progress * 420
-    shock_alpha = int(190 * (1 - progress))
 
-    shock_draw.ellipse((CENTER_X - shock_radius, CENTER_Y - shock_radius * 0.65, CENTER_X + shock_radius, CENTER_Y + shock_radius * 0.65), outline=(*blue, shock_alpha), width=3)
 
-    shock_glow = shock_layer.filter(ImageFilter.GaussianBlur(8))
-    canvas = Image.alpha_composite(canvas, shock_glow)
-    canvas = Image.alpha_composite(canvas, shock_layer)
+def draw_jellyfish(canvas, t, cx, cy, size, seed, portrait_mode=False):
+    pulse = 1 + 0.055 * math.sin(t * 2.2 + seed)
+    drift_x = 9 * math.sin(t * 0.65 + seed)
+    drift_y = 13 * math.sin(t * 0.9 + seed * 0.4)
+    cx += drift_x
+    cy += drift_y
+    rotation = 0.24 * math.sin(t * 0.75 + seed)
+    tilt = 0.12 * math.sin(t * 0.9 + seed)
+    scale = size * pulse
 
-    frames.append(canvas.convert("RGB"))
+    glow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    line_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    glyph_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
 
-    if frame_number % 12 == 0:
-        print(f"Rendered {frame_number + 1}/{FRAMES}")
+    gd = ImageDraw.Draw(glow_layer)
+    ld = ImageDraw.Draw(line_layer)
+    td = ImageDraw.Draw(glyph_layer)
 
-print("\nExporting GIF...")
+    for theta in [0.22, 0.43, 0.65, 0.88, 1.10, 1.32, 1.48]:
+        pts = []
+        for j in range(101):
+            phi = math.tau * j / 100
+            x = math.sin(theta) * math.cos(phi)
+            y = math.cos(theta)
+            z = math.sin(theta) * math.sin(phi)
+            sx, sy, depth = project(x, y, z, cx, cy, scale, rotation, tilt)
+            pts.append((sx, sy))
+        ld.line(pts, fill=(*CYAN, 95), width=1)
 
-gif_path = OUTPUT_DIR / "jungkook_3d.gif"
+    for k in range(16):
+        phi = math.tau * k / 16
+        pts = []
+        for j in range(45):
+            theta = 0.04 + (j / 44) * 1.50
+            x = math.sin(theta) * math.cos(phi)
+            y = math.cos(theta)
+            z = math.sin(theta) * math.sin(phi)
+            sx, sy, depth = project(x, y, z, cx, cy, scale, rotation, tilt)
+            pts.append((sx, sy))
+        ld.line(pts, fill=(*ICE, 80), width=1)
 
-frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=FRAME_DURATION, loop=0, optimize=True)
+    rim = []
+    for j in range(121):
+        phi = math.tau * j / 120
+        sx, sy, _ = project(math.cos(phi), 0, math.sin(phi), cx, cy, scale, rotation, tilt)
+        rim.append((sx, sy))
+    ld.line(rim, fill=(*ICE, 190), width=2)
 
-poster_path = OUTPUT_DIR / "jungkook_3d_poster.png"
-frames[0].save(poster_path)
+    if portrait_mode:
+        sorted_glyphs = []
+        for x, y, z, brightness, letter in portrait_glyphs:
+            sx, sy, depth = project(x, y, z, cx, cy, scale, rotation, tilt)
+            sorted_glyphs.append((depth, sx, sy, brightness, letter))
 
-print("\n================================")
-print("       KYLA'S GLYPH ART HIHI")
-print("================================")
-print("Animation:", gif_path)
-print("Poster:", poster_path)
-print("\nSuccessfully rendered!")
+        sorted_glyphs.sort(key=lambda item: item[0])
+
+        glyph_size = max(5, int(9 * size / 95))
+
+        if font_paths[0].exists():
+            portrait_font = ImageFont.truetype(str(font_paths[0]), glyph_size)
+        else:
+            portrait_font = small_font
+
+        for depth, sx, sy, brightness, letter in sorted_glyphs:
+            light = 0.42 + 0.58 * brightness / 255
+            color = tuple(int(c * light) for c in ICE)
+            td.text((int(sx), int(sy)), letter, font=portrait_font, fill=(*color, 225), anchor="mm")
+
+    tentacle_count = 13 if portrait_mode else 9
+
+    for strand in range(tentacle_count):
+        anchor = math.tau * strand / tentacle_count
+        phase = seed * 0.7 + strand * 0.83
+        pts = []
+
+        for j in range(52):
+            q = j / 51
+            sway = (0.13 * math.sin(t * 1.5 + phase + q * 4) + 0.07 * math.sin(t * 0.8 + q * 8 + phase)) * q
+            x = math.cos(anchor) * (0.82 + q * 0.13) + sway
+            z = math.sin(anchor) * (0.82 + q * 0.13)
+            y = -0.08 - q * (1.25 + 0.12 * math.sin(t + phase))
+            sx, sy, _ = project(x, y, z, cx, cy, scale, rotation, tilt)
+            pts.append((sx, sy))
+
+        color = LAVENDER if strand % 3 == 0 else PINK
+        ld.line(pts, fill=(*color, 125), width=2)
+
+        for j in range(4, 52, 7):
+            x, y = pts[j]
+            letter = "J" if (j + strand) % 2 else "K"
+            alpha = int(150 * (1 - j / 65))
+            td.text((int(x), int(y)), letter, font=small_font, fill=(*ICE, alpha), anchor="mm")
+
+    for j in range(9):
+        phi = j * math.tau / 9
+        sx, sy, _ = project(0.94 * math.cos(phi), 0.1, 0.94 * math.sin(phi), cx, cy, scale, rotation, tilt)
+        gd.ellipse((sx-3, sy-3, sx+3, sy+3), fill=(*WHITE, 180))
+
+    canvas = composite_glow(canvas, glow_layer, 15)
+    canvas = composite_glow(canvas, line_layer, 8)
+    canvas = composite_glow(canvas, glyph_layer, 11)
+
+    return canvas
+
+print("Rendering the underwater world...")
+print(f"{TOTAL} frames at {FPS} FPS")
+
+writer = imageio.get_writer(
+    str(VIDEO_PATH),
+    fps=FPS,
+    codec="libx264",
+    quality=8,
+    pixelformat="yuv420p",
+    macro_block_size=16
+)
+
+poster = None
+
+try:
+    for frame in range(TOTAL):
+        t = frame / FPS
+        canvas = background.copy().convert("RGBA")
+
+        rays = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        rd = ImageDraw.Draw(rays)
+
+        for i in range(5):
+            x = 80 + i * 145 + 25 * math.sin(t * 0.3 + i)
+            rd.line(
+                (x, 0, x + 90, H),
+                fill=(75, 160, 255, 17),
+                width=30
+            )
+
+        rays = rays.filter(ImageFilter.GaussianBlur(24))
+        canvas = Image.alpha_composite(canvas, rays)
+
+        particle_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        pd = ImageDraw.Draw(particle_layer)
+
+        for x, y, size, phase, speed in particles:
+            yy = (y - t * speed) % H
+            xx = x + 8 * math.sin(t * 0.5 + phase)
+            alpha = int(
+                45 + 75 * (
+                    0.5 + 0.5 * math.sin(t * 1.2 + phase)
+                )
+            )
+            pd.ellipse(
+                (xx, yy, xx + size * 2, yy + size * 2),
+                fill=(*ICE, alpha)
+            )
+
+        canvas = composite_glow(canvas, particle_layer, 5)
+
+        emergence = min(1, max(0, (t - 0.2) / 1.8))
+
+        if emergence > 0:
+            canvas = draw_jellyfish(
+                canvas, t, W // 2, 330, 190, 5,
+                portrait_mode=True
+            )
+
+        swarm_start = 4.2
+        swarm_amount = min(
+            1, max(0, (t - swarm_start) / 2.2)
+        )
+
+        swarm = [
+            (115, 235, 95, 12),
+            (600, 300, 90, 18),
+            (555, 560, 78, 27),
+            (155, 590, 76, 31),
+            (355, 135, 68, 42)
+        ]
+
+        for sx, sy, size, seed in swarm:
+            if swarm_amount > 0:
+                canvas = draw_jellyfish(
+                    canvas,
+                    t,
+                    sx,
+                    sy,
+                    size * swarm_amount,
+                    seed,
+                    portrait_mode=True
+                )
+
+        transform = min(1, max(0, (t - 8.5) / 2.0))
+
+        if transform > 0:
+            orb_layer = Image.new(
+                "RGBA", (W, H), (0, 0, 0, 0)
+            )
+            od = ImageDraw.Draw(orb_layer)
+            orb_cx = W // 2 + 210 * transform
+            orb_cy = 390 - 45 * math.sin(t)
+            orb_r = 95 + 20 * math.sin(t * 1.5)
+
+            for lat in range(-60, 61, 20):
+                lat_r = math.radians(lat)
+                pts = []
+
+                for j in range(101):
+                    a = math.tau * j / 100
+                    x = orb_cx + orb_r * math.cos(lat_r) * math.cos(a)
+                    y = orb_cy + orb_r * math.sin(lat_r)
+                    pts.append((x, y))
+
+                od.line(
+                    pts,
+                    fill=(*CYAN, int(150 * transform)),
+                    width=1
+                )
+
+            for meridian in range(12):
+                a = meridian * math.pi / 12
+                pts = []
+
+                for j in range(101):
+                    v = -math.pi / 2 + math.pi * j / 100
+                    x = orb_cx + orb_r * math.cos(v) * math.cos(a)
+                    y = orb_cy + orb_r * math.sin(v)
+                    pts.append((x, y))
+
+                od.line(
+                    pts,
+                    fill=(*ICE, int(130 * transform)),
+                    width=1
+                )
+
+            canvas = composite_glow(canvas, orb_layer, 10)
+
+        frame_image = canvas.convert("RGB")
+
+        if frame == int(TOTAL * 0.25):
+            poster = frame_image.copy()
+
+        writer.append_data(np.asarray(frame_image))
+
+        if frame % 24 == 0:
+            print(f"Rendered {frame + 1}/{TOTAL}")
+
+finally:
+    writer.close()
+
+
+if poster is None:
+    poster = Image.open(VIDEO_PATH)
+
+poster.save(POSTER_PATH)
+
+print("\n======================================")
+print(" KYLA — BIOLUMINESCENT JELLYFISH")
+print("======================================")
+print("Video:", VIDEO_PATH)
+print("Poster:", POSTER_PATH)
+print("Rendering complete!")
