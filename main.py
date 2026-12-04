@@ -83,10 +83,11 @@ for row in range(30):
 background = Image.new("RGB", (W, H), BG)
 bd = ImageDraw.Draw(background)
 
-for radius in range(520, 10, -8):
-    amount = 1 - radius / 530
+for radius in range(1300, 10, -8):
+    amount = 1 - radius / 1310
     color = (int(3 + amount * 4), int(11 + amount * 24), int(27 + amount * 53))
-    bd.ellipse((W//2-radius, H//2-radius, W//2+radius, H//2+radius), fill=color)
+    ry = radius * 0.65
+    bd.ellipse((W//2-radius, H//2-ry, W//2+radius, H//2+ry), fill=color)
 
 particles = [
     (random.uniform(0, W), random.uniform(0, H), random.uniform(0.6, 2.0), random.uniform(0, math.tau), random.uniform(5, 22))
@@ -245,9 +246,9 @@ try:
         rays = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         rd = ImageDraw.Draw(rays)
 
-        for i in range(5):
-            x = 80 + i * 145 + 25 * math.sin(t * 0.3 + i)
-            rd.line((x, 0, x + 90, H), fill=(75, 160, 255, 17), width=30)
+        for i in range(11):
+            x = 60 + i * (W - 120) / 10 + 25 * math.sin(t * 0.3 + i)
+            rd.line((x, 0, x + 180, H), fill=(75, 160, 255, 17), width=30)
 
         rays = rays.filter(ImageFilter.GaussianBlur(24))
         canvas = Image.alpha_composite(canvas, rays)
@@ -272,12 +273,12 @@ try:
         swarm_amount = min(1, max(0, (t - swarm_start) / 1.3))
 
         swarm = [
-    (300, 250, 115, 12),
-    (1600, 280, 110, 18),
-    (1500, 780, 95, 27),
-    (350, 780, 100, 31),
-    (960, 180, 85, 42)
-]
+            (300, 250, 115, 12),
+            (1600, 280, 110, 18),
+            (1500, 780, 95, 27),
+            (350, 780, 100, 31),
+            (960, 180, 85, 42)
+        ]
 
         for sx, sy, size, seed in swarm:
             if swarm_amount > 0:
@@ -289,7 +290,7 @@ try:
             orb_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             od = ImageDraw.Draw(orb_layer)
             orb_cx = W // 2 + 210 * transform
-            orb_cy = 390 - 45 * math.sin(t)
+            orb_cy = H // 2 - 45 * math.sin(t)
             orb_r = 95 + 20 * math.sin(t * 1.5)
 
             for lat in range(-60, 61, 20):
