@@ -1,18 +1,13 @@
 
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageColor
+from PIL import Image, ImageDraw, ImageFont, ImageColor, ImageFilter
 import math
+import random
 import json
-
-# ==========================================
-# 1. PROJECT SETTINGS
-# ==========================================
 
 PROJECT_DIR = Path(__file__).parent
 OUTPUT_DIR = PROJECT_DIR / "output"
-
 OUTPUT_DIR.mkdir(exist_ok=True)
-
 PROJECT_FILE = PROJECT_DIR / "Jungkook.glyphforge.json"
 
 with open(PROJECT_FILE, "r", encoding="utf-8") as file:
@@ -21,40 +16,33 @@ with open(PROJECT_FILE, "r", encoding="utf-8") as file:
 SOURCE = PROJECT_DIR / project["source"]["path"]
 
 if not SOURCE.exists():
-    raise FileNotFoundError(f"Missing image: {SOURCE}")
+    raise FileNotFoundError(f"Image not found: {SOURCE}")
 
-settings = project["variants"][0]["request"]
+BACKGROUND = "#030817"
+FOREGROUND = "#BFEAFF"
+ACCENT = "#32BFFF"
+PURPLE = "#7770FF"
 
-FOREGROUND = settings.get("foreground", "#e8fff7")
-BACKGROUND = settings.get("background", "#07110f")
+bg = ImageColor.getrgb(BACKGROUND)
+fg = ImageColor.getrgb(FOREGROUND)
+blue = ImageColor.getrgb(ACCENT)
+purple = ImageColor.getrgb(PURPLE)
 
-# ==========================================
-# 2. 3D RENDER SETTINGS
-# ==========================================
-
-CANVAS_WIDTH = 900
-CANVAS_HEIGHT = 700
-
+WIDTH = 900
+HEIGHT = 700
 COLUMNS = 90
-
 FRAMES = 72
-FRAME_DURATION = 50
-
-DEPTH_STRENGTH = 0.75
-ROTATION_TILT = 12
-
-# Characters used to create the portrait
+FRAME_DURATION = 65
+MODEL_DEPTH = 0.85
+CAMERA_DISTANCE = 4.2
 CHARACTERS = " .,:;irsXA253hMHGS#9B&@"
 
-# ==========================================
-# 3. LOAD IMAGE
-# ==========================================
+random.seed(12)
 
 print("\nLoading Jungkook's portrait...")
 
 original = Image.open(SOURCE).convert("L")
 
-# Choose a font
 font_paths = [
     Path("C:/Windows/Fonts/consola.ttf"),
     Path("C:/Windows/Fonts/cour.ttf"),
@@ -71,217 +59,184 @@ for path in font_paths:
 if font is None:
     font = ImageFont.load_default()
 
+char_width = max(1, int(font.getlength("M")))
 font_box = font.getbbox("M")
+char_height = max(1, font_box[3] - font_box[1])
 
-CHAR_WIDTH = max(1, int(font.getlength("M")))
-CHAR_HEIGHT = max(1, font_box[3] - font_box[1])
+rows = max(2, round(COLUMNS * char_width / char_height * original.height / original.width))
 
-ROWS = max(
-    2,
-    round(
-        COLUMNS
-        * CHAR_WIDTH
-        / CHAR_HEIGHT
-        * original.height
-        / original.width
-    )
-)
+image = original.resize((COLUMNS, rows), Image.Resampling.LANCZOS)
 
-image = original.resize(
-    (COLUMNS, ROWS),
-    Image.Resampling.LANCZOS
-)
+print("Glyph grid:", COLUMNS, "x", rows)
 
-print("Image dimensions:", original.size)
-print("Glyph grid:", COLUMNS, "x", ROWS)
-
-# ==========================================
-# 4. CREATE 3D GLYPH POINTS
-# ==========================================
-
-print("\nBuilding the 3D glyph surface...")
+print("\nBuilding 3D glyph model...")
 
 pixels = image.load()
-
 points = []
 
 MODEL_WIDTH = 2.2
-MODEL_HEIGHT = MODEL_WIDTH * ROWS * CHAR_HEIGHT / (
-    COLUMNS * CHAR_WIDTH
-)
+MODEL_HEIGHT = MODEL_WIDTH * rows * char_height / (COLUMNS * char_width)
 
-for row in range(ROWS):
+for row in range(rows):
     for col in range(COLUMNS):
-
         brightness = pixels[col, row]
 
         if brightness < 18:
             continue
 
-        # Position on the surface
-        x = (
-            col / (COLUMNS - 1) - 0.5
-        ) * MODEL_WIDTH
-
-        y = (
-            0.5 - row / (ROWS - 1)
-        ) * MODEL_HEIGHT
-
-        # Estimate depth using image brightness
-        z = (
-            brightness / 255 - 0.5
-        ) * DEPTH_STRENGTH
-
-        # Select glyph according to brightness
-        index = int(
-            brightness / 255 * (len(CHARACTERS) - 1)
-        )
-
+        x = (col / (COLUMNS - 1) - 0.5) * MODEL_WIDTH
+        y = (0.5 - row / (rows - 1)) * MODEL_HEIGHT
+        z = (brightness / 255 - 0.5) * MODEL_DEPTH
+        index = int(brightness / 255 * (len(CHARACTERS) - 1))
         character = CHARACTERS[index]
 
         points.append((x, y, z, brightness, character))
 
-print("3D glyph points:", len(points))
+print("Glyph points:", len(points))
 
-# ==========================================
-# 5. SET UP CAMERA AND COLORS
-# ==========================================
+print("\nPreparing background...")
 
-background_rgb = ImageColor.getrgb(BACKGROUND)
-foreground_rgb = ImageColor.getrgb(FOREGROUND)
+background = Image.new("RGB", (WIDTH, HEIGHT), bg)
+background_draw = ImageDraw.Draw(background)
 
-center_x = CANVAS_WIDTH // 2
-center_y = CANVAS_HEIGHT // 2
+for radius in range(420, 20, -12):
+    intensity = 1 - radius / 450
+    color = (int(4 + 8 * intensity), int(12 + 28 * intensity), int(32 + 65 * intensity))
+    background_draw.ellipse((WIDTH // 2 - radius, HEIGHT // 2 - radius, WIDTH // 2 + radius, HEIGHT // 2 + radius), fill=color)
 
-camera_distance = 4.0
-render_scale = 330
+stars = []
 
-tilt = math.radians(ROTATION_TILT)
+for _ in range(150):
+    stars.append((random.randint(0, WIDTH), random.randint(0, HEIGHT), random.randint(1, 3), random.random() * math.pi * 2))
 
-# ==========================================
-# 6. RENDER ROTATING 3D GLYPHS
-# ==========================================
+CENTER_X = WIDTH // 2
+CENTER_Y = HEIGHT // 2
 
-print("\nRendering the rotating animation...")
-
-animation_frames = []
-
-for frame_number in range(FRAMES):
-
-    angle = 2 * math.pi * frame_number / FRAMES
-
+def project_point(x, y, z, angle, tilt, scale):
     cos_y = math.cos(angle)
     sin_y = math.sin(angle)
-
+    rotated_x = x * cos_y + z * sin_y
+    rotated_z = -x * sin_y + z * cos_y
     cos_x = math.cos(tilt)
     sin_x = math.sin(tilt)
+    rotated_y = y * cos_x - rotated_z * sin_x
+    final_z = y * sin_x + rotated_z * cos_x
+    denominator = CAMERA_DISTANCE - final_z
 
-    canvas = Image.new(
-        "RGB",
-        (CANVAS_WIDTH, CANVAS_HEIGHT),
-        background_rgb
-    )
+    if denominator <= 0:
+        return None
 
-    draw = ImageDraw.Draw(canvas)
+    perspective = CAMERA_DISTANCE / denominator
+    screen_x = CENTER_X + rotated_x * scale * perspective
+    screen_y = CENTER_Y - rotated_y * scale * perspective
 
+    return screen_x, screen_y, final_z
+
+print("\nRendering cinematic 3D animation...")
+
+frames = []
+
+for frame_number in range(FRAMES):
+    angle = 2 * math.pi * frame_number / FRAMES
+    tilt = math.radians(12 + 5 * math.sin(angle * 2))
+    zoom = 330 * (1 + 0.055 * math.sin(angle * 3))
+    canvas = background.copy().convert("RGBA")
+
+    particle_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    particle_draw = ImageDraw.Draw(particle_layer)
+
+    for sx, sy, size, phase in stars:
+        twinkle = (math.sin(angle * 3 + phase) + 1) / 2
+        alpha = int(35 + twinkle * 170)
+        particle_draw.ellipse((sx, sy, sx + size, sy + size), fill=(*blue, alpha))
+
+    canvas = Image.alpha_composite(canvas, particle_layer)
+
+    ring_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    ring_draw = ImageDraw.Draw(ring_layer)
+
+    for ring_radius, ring_color in [(1.55, (*blue, 115)), (1.75, (*purple, 75))]:
+        ring_points = []
+
+        for i in range(181):
+            t = 2 * math.pi * i / 180
+            rx = ring_radius * math.cos(t)
+            rz = 0.45 * math.sin(t)
+            projected = project_point(rx, 0, rz, angle, tilt, zoom)
+
+            if projected:
+                ring_points.append((projected[0], projected[1]))
+
+        if len(ring_points) > 1:
+            ring_draw.line(ring_points, fill=ring_color, width=2)
+
+    ring_glow = ring_layer.filter(ImageFilter.GaussianBlur(7))
+    canvas = Image.alpha_composite(canvas, ring_glow)
+    canvas = Image.alpha_composite(canvas, ring_layer)
+
+    glyph_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    glyph_draw = ImageDraw.Draw(glyph_layer)
     projected_points = []
 
     for x, y, z, brightness, character in points:
+        projected = project_point(x, y, z, angle, tilt, zoom)
 
-        # Rotate around the vertical axis
-        rotated_x = x * cos_y + z * sin_y
-
-        rotated_z = -x * sin_y + z * cos_y
-
-        # Slight camera tilt
-        rotated_y = y * cos_x - rotated_z * sin_x
-
-        final_z = y * sin_x + rotated_z * cos_x
-
-        # Perspective projection
-        denominator = camera_distance - final_z
-
-        if denominator <= 0:
+        if projected is None:
             continue
 
-        perspective = camera_distance / denominator
+        screen_x, screen_y, depth = projected
 
-        screen_x = (
-            center_x + rotated_x * render_scale * perspective
-        )
+        if -20 < screen_x < WIDTH + 20 and -20 < screen_y < HEIGHT + 20:
+            projected_points.append((depth, screen_x, screen_y, brightness, character))
 
-        screen_y = (
-            center_y - rotated_y * render_scale * perspective
-        )
-
-        projected_points.append(
-            (
-                final_z,
-                screen_x,
-                screen_y,
-                brightness,
-                character
-            )
-        )
-
-    # Draw distant points first
     projected_points.sort(key=lambda item: item[0])
 
-    for depth, screen_x, screen_y, brightness, character in projected_points:
+    for depth, sx, sy, brightness, character in projected_points:
+        intensity = 0.38 + 0.62 * brightness / 255
+        color = tuple(min(255, int(channel * intensity)) for channel in fg)
+        glyph_draw.text((int(sx), int(sy)), character, font=font, fill=(*color, 255), anchor="mm")
 
-        if not (
-            -20 < screen_x < CANVAS_WIDTH + 20
-            and -20 < screen_y < CANVAS_HEIGHT + 20
-        ):
-            continue
+    glow = glyph_layer.filter(ImageFilter.GaussianBlur(10))
+    canvas = Image.alpha_composite(canvas, glow)
+    canvas = Image.alpha_composite(canvas, glyph_layer)
 
-        intensity = 0.35 + 0.65 * brightness / 255
+    beam_x = int((frame_number / FRAMES) * WIDTH)
+    beam_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    beam_draw = ImageDraw.Draw(beam_layer)
+    beam_draw.line((beam_x, 80, beam_x, HEIGHT - 80), fill=(*blue, 210), width=3)
+    beam_glow = beam_layer.filter(ImageFilter.GaussianBlur(12))
+    canvas = Image.alpha_composite(canvas, beam_glow)
+    canvas = Image.alpha_composite(canvas, beam_layer)
 
-        color = tuple(
-            max(0, min(255, int(channel * intensity)))
-            for channel in foreground_rgb
-        )
+    shock_layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    shock_draw = ImageDraw.Draw(shock_layer)
+    progress = (frame_number % 24) / 24
+    shock_radius = 35 + progress * 420
+    shock_alpha = int(190 * (1 - progress))
 
-        draw.text(
-            (int(screen_x), int(screen_y)),
-            character,
-            font=font,
-            fill=color,
-            anchor="mm"
-        )
+    shock_draw.ellipse((CENTER_X - shock_radius, CENTER_Y - shock_radius * 0.65, CENTER_X + shock_radius, CENTER_Y + shock_radius * 0.65), outline=(*blue, shock_alpha), width=3)
 
-    animation_frames.append(canvas)
+    shock_glow = shock_layer.filter(ImageFilter.GaussianBlur(8))
+    canvas = Image.alpha_composite(canvas, shock_glow)
+    canvas = Image.alpha_composite(canvas, shock_layer)
+
+    frames.append(canvas.convert("RGB"))
 
     if frame_number % 12 == 0:
-        print(
-            f"Rendered frame {frame_number + 1}/{FRAMES}"
-        )
+        print(f"Rendered {frame_number + 1}/{FRAMES}")
 
-
-
-print("\nSaving animation...")
+print("\nExporting GIF...")
 
 gif_path = OUTPUT_DIR / "jungkook_3d.gif"
 
-animation_frames[0].save(
-    gif_path,
-    save_all=True,
-    append_images=animation_frames[1:],
-    duration=FRAME_DURATION,
-    loop=0,
-    optimize=True
-)
+frames[0].save(gif_path, save_all=True, append_images=frames[1:], duration=FRAME_DURATION, loop=0, optimize=True)
 
-# Save a still image too
 poster_path = OUTPUT_DIR / "jungkook_3d_poster.png"
+frames[0].save(poster_path)
 
-animation_frames[0].save(poster_path)
-
-print("\n ")
-print("          YAYYYYYYY!!")
-print("")
-
-print("3D GIF:", gif_path)
+print("\n================================")
+print("       KYLA'S GLYPH ART HIHI")
+print("================================")
+print("Animation:", gif_path)
 print("Poster:", poster_path)
-
-print("\nYour rotating glyph artwork is ready!")
+print("\nSuccessfully rendered!")

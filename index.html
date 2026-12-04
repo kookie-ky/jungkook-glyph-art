@@ -8,7 +8,9 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>Jungkook | 3D Glyph Art</title>
+    <meta name="theme-color" content="#030817">
+
+    <title>Jungkook — A Digital Artwork by Kyla</title>
 
     <style>
         * {
@@ -23,68 +25,134 @@
             align-items: center;
             justify-content: center;
 
-            background: #07110f;
-            color: #e8fff7;
+            overflow-x: hidden;
 
+            background:
+                radial-gradient(
+                    ellipse at 50% 45%,
+                    #102c61 0%,
+                    #071630 42%,
+                    #030817 100%
+                );
+
+            color: #d8f3ff;
             font-family: Consolas, monospace;
         }
 
         main {
             width: 92%;
-            max-width: 1000px;
+            max-width: 1050px;
             text-align: center;
+            padding: 55px 0;
+        }
+
+        .eyebrow {
+            color: #65caff;
+            font-size: 11px;
+            letter-spacing: 7px;
+            text-transform: uppercase;
+            margin-bottom: 18px;
         }
 
         h1 {
-            letter-spacing: 8px;
-            font-size: clamp(24px, 5vw, 42px);
+            margin: 0;
+
+            font-size: clamp(42px, 9vw, 90px);
+            font-weight: 400;
+            letter-spacing: 13px;
+
+            color: #d8f3ff;
+
+            text-shadow:
+                0 0 10px #39aaff,
+                0 0 30px #187bff,
+                0 0 65px #1754c9;
         }
 
-        p {
-            color: #91aaa1;
-            letter-spacing: 2px;
+        .subtitle {
+            margin-top: 20px;
+
+            font-size: clamp(10px, 2vw, 13px);
+            letter-spacing: 4px;
+            line-height: 2;
+
+            color: #8fcfff;
         }
 
-        img {
+        .artwork {
+            position: relative;
+            margin: 45px auto 0;
+            width: 100%;
+
+            border: 1px solid rgba(76, 176, 255, 0.35);
+            border-radius: 12px;
+
+            overflow: hidden;
+
+            box-shadow:
+                0 0 20px rgba(30, 132, 255, 0.16),
+                0 0 65px rgba(30, 132, 255, 0.12);
+        }
+
+        .artwork img {
             display: block;
             width: 100%;
             height: auto;
-
-            margin: 35px auto;
-
-            border: 1px solid #24483e;
-            border-radius: 8px;
         }
 
-        footer {
-            color: #59766c;
+        .credit {
+            margin-top: 32px;
+
+            color: #65bfff;
             font-size: 12px;
-            letter-spacing: 2px;
-            margin-top: 30px;
+            letter-spacing: 5px;
+        }
+
+        @media (max-width: 600px) {
+            main {
+                width: 95%;
+                padding: 35px 0;
+            }
+
+            h1 {
+                letter-spacing: 7px;
+            }
+
+            .artwork {
+                margin-top: 30px;
+            }
         }
     </style>
-
 </head>
 
 <body>
 
     <main>
 
+        <div class="eyebrow">
+            DIGITAL ART / 001
+        </div>
+
         <h1>JUNGKOOK</h1>
 
-        <p>THREE-DIMENSIONAL GLYPH EXPERIMENT</p>
+        <div class="subtitle">
+            A DIGITAL ART PIECE BY KYLA
+        </div>
 
-        <img
-            src="output/jungkook_3d.gif"
-            alt="Rotating 3D Jungkook glyph artwork"
-        >
+        <div class="artwork">
 
-        <footer>
-            CREATED WITH PYTHON + GLYPH FORGE
-        </footer>
+            <img
+                src="output/jungkook_3d.gif"
+                alt="Jungkook rotating 3D glyph artwork created by Kyla"
+            >
+
+        </div>
+
+        <div class="credit">
+            KYLA
+        </div>
 
     </main>
 
 </body>
-
 </html>
